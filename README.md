@@ -60,6 +60,12 @@ Ne dodajete BACKEND_URL, PUBLIC_ORIGIN, Docker fajlove ili svoju serversku adres
 
 Ako ste aplikaciju već objavili, otvorite `Manage app` → `Settings` → `Secrets`, nalepite konfiguraciju i sačuvajte. Po potrebi izaberite `Reboot app`.
 
+### Dodavanje novih operatera
+
+Zadržite postojeći `OPERATOR_ACCOUNTS_JSON`. Na početak polja **Secrets** nalepite sadržaj privatno dobijenog fajla `novi-operateri-secrets.toml`, koji dodaje ključ `OPERATOR_ADDITIONAL_ACCOUNTS_JSON`. Ako taj dodatni ključ već postoji, zamenite samo njegovu vrednost. Sačuvajte i izaberite **Reboot app** posle učitavanja nove verzije aplikacije.
+
+Dodatni blok sadrži samo nove operatere i spaja se sa postojećim nalozima. Postojeći identifikatori, lozinke i administratori ostaju sačuvani. Konfliktan korisnički nalog se ne prepisuje. Fajl sa heševima naloga čuva se privatno i ne dodaje se na GitHub. Ostale Secrets vrednosti ostaju na svom mestu.
+
 ## 6. Prva prijava i unos
 
 1. Sačekajte instaliranje zavisnosti. Prvo pokretanje može trajati nekoliko minuta.

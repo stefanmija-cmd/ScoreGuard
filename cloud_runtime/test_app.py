@@ -1,4 +1,5 @@
 from datetime import date
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -109,6 +110,40 @@ class CloudAppTests(unittest.TestCase):
             finally:
                 if bootstrap._active:
                     bootstrap._active.close()
+
+    def test_additional_secret_enables_an_operator_login_and_keeps_the_admin(self):
+        with (
+            tempfile.TemporaryDirectory(prefix="sg-cloud-extra-test-") as directory,
+            patch.dict(os.environ, {"SCOREGUARD_CLOUD_DATA_DIR": directory}),
+        ):
+            config = test_accounts()
+            original = json.loads(config)
+            extra = {
+                **original["accounts"][1],
+                "id": "operator-extra",
+                "username": "extra",
+                "name": "Extra",
+            }
+            app = AppTest.from_file(
+                str(Path(__file__).resolve().parents[1] / "streamlit_app.py"), default_timeout=25
+            )
+            app.secrets["OPERATOR_ACCOUNTS_JSON"] = config
+            app.secrets["OPERATOR_ADDITIONAL_ACCOUNTS_JSON"] = json.dumps(
+                {"version": 1, "accounts": [extra]}
+            )
+            app.run()
+            self.assertFalse(app.exception)
+            app.text_input(key="login_username").set_value("Extra")
+            app.text_input(key="login_password").set_value(PASSWORD)
+            app.button[0].click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.session_state["user"]["role"], "operator")
+            from streamlit_panel.api_client import ApiClient
+
+            cookie, user = ApiClient().login("Stefan", PASSWORD)
+            self.assertEqual(user["role"], "admin")
+            stored = json.loads(bootstrap._active.accounts_json)
+            self.assertEqual(stored["accounts"][:2], original["accounts"])
 
 
 if __name__ == "__main__":

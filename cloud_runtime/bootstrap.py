@@ -5,7 +5,12 @@ import os
 from pathlib import Path
 import threading
 import streamlit as st
-from cloud_runtime.runtime import CloudRuntime, CloudRuntimeError, account_config
+from cloud_runtime.runtime import (
+    CloudRuntime,
+    CloudRuntimeError,
+    account_config,
+    merge_account_configs,
+)
 
 _lock = threading.Lock()
 _active = None
@@ -70,6 +75,7 @@ def get_runtime(accounts_json, aliases_json="{}"):
 def boot_cloud():
     try:
         raw = st.secrets.get("OPERATOR_ACCOUNTS_JSON")
+        additional = st.secrets.get("OPERATOR_ADDITIONAL_ACCOUNTS_JSON")
         aliases = st.secrets.get("TEAM_ALIASES_JSON", "{}")
         for name in (
             "APIFOOTBALL_KEY",
@@ -85,9 +91,10 @@ def boot_cloud():
                 os.environ.pop(name, None)
     except (FileNotFoundError, st.errors.StreamlitSecretNotFoundError):
         raw = None
+        additional = None
         aliases = "{}"
     if not raw:
         raise CloudRuntimeError(
             "Nedostaju nalozi. Otvorite Advanced settings → Secrets i nalepite ceo sadržaj preuzetog cloud-secrets.toml fajla. BACKEND_URL i PUBLIC_ORIGIN nisu potrebni."
         )
-    return get_runtime(raw, aliases)
+    return get_runtime(merge_account_configs(raw, additional), aliases)

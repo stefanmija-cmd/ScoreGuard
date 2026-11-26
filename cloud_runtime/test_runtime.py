@@ -9,7 +9,13 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
-from cloud_runtime.runtime import CloudRuntime, CloudRuntimeError, account_config, node_binary
+from cloud_runtime.runtime import (
+    CloudRuntime,
+    CloudRuntimeError,
+    account_config,
+    merge_account_configs,
+    node_binary,
+)
 from streamlit_panel.api_client import ApiClient, ApiError
 from streamlit_panel.presentation import score_line
 
@@ -69,6 +75,37 @@ class CloudRuntimeTests(unittest.TestCase):
         self.assertTrue(runtime.base_url.startswith("http://127.0.0.1:"))
         for name in ("operators.json", "aliases.json", "session-signing-key"):
             self.assertEqual((Path(self.temp.name) / name).stat().st_mode & 0o777, 0o600)
+
+    def test_additional_operators_preserve_existing_accounts_and_merge_idempotently(self):
+        base = json.loads(self.accounts)
+        extra = {
+            **base["accounts"][1],
+            "id": "operator-extra",
+            "username": "extra",
+            "name": "Extra",
+        }
+        additional = {"version": 1, "accounts": [extra]}
+        before = json.dumps(base, sort_keys=True)
+        merged = json.loads(merge_account_configs(base, additional))
+        self.assertEqual(merged["accounts"][:2], base["accounts"])
+        self.assertEqual(merged["accounts"][2], extra)
+        self.assertEqual(json.dumps(base, sort_keys=True), before)
+        self.assertEqual(json.loads(merge_account_configs(merged, additional)), merged)
+        self.assertEqual(json.loads(merge_account_configs(base)), base)
+
+    def test_additional_accounts_cannot_overwrite_a_login_or_create_an_admin(self):
+        base = json.loads(self.accounts)
+        existing = base["accounts"][1]
+        for extra in [
+            {**existing, "id": "operator-other"},
+            {**existing, "username": "other"},
+            {**existing, "passwordHash": "changed"},
+            {**existing, "id": "operator-other", "username": "other", "role": "admin"},
+            {key: value for key, value in existing.items() if key != "id"},
+        ]:
+            with self.subTest(extra=extra["username"]), self.assertRaises(CloudRuntimeError):
+                merge_account_configs(base, {"version": 1, "accounts": [extra]})
+        self.assertEqual(len(base["accounts"]), 2)
 
     def test_real_api_login_native_import_and_operator_isolation(self):
         self.start()

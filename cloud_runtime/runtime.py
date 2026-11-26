@@ -34,6 +34,32 @@ def account_config(raw):
         ) from None
 
 
+def merge_account_configs(raw, additional=None):
+    base = json.loads(account_config(raw))
+    if additional is None or additional == "":
+        return account_config(base)
+    extra = json.loads(account_config(additional))
+    by_name = {account.get("username"): account for account in base["accounts"]}
+    by_id = {account.get("id"): account for account in base["accounts"]}
+    for account in extra["accounts"]:
+        if not isinstance(account.get("username"), str) or not isinstance(account.get("id"), str):
+            raise CloudRuntimeError("Dodatnom nalogu nedostaje korisničko ime ili identifikator.")
+        if account.get("role") != "operator":
+            raise CloudRuntimeError("Dodatni nalozi moraju imati ulogu operator.")
+        existing_name = by_name.get(account.get("username"))
+        existing_id = by_id.get(account.get("id"))
+        if existing_name is not None or existing_id is not None:
+            if existing_name == account and existing_id == account:
+                continue
+            raise CloudRuntimeError(
+                "Dodatni nalog već postoji sa drugim podacima. Postojeći nalog nije zamenjen."
+            )
+        base["accounts"].append(account)
+        by_name[account["username"]] = account
+        by_id[account["id"]] = account
+    return account_config(base)
+
+
 def node_binary():
     try:
         import nodejs_wheel
